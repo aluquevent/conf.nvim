@@ -47,3 +47,26 @@ vim.opt.scrolloff = 8
 
 -- Sync clipboard with system
 vim.opt.clipboard = 'unnamedplus'
+
+vim.opt.cmdheight = 1
+
+-- Web files: 2 spaces, like Prettier
+vim.api.nvim_create_autocmd("FileType", {
+    group = vim.api.nvim_create_augroup("web-indent", { clear = true }),
+    pattern = { "javascript", "javascriptreact", "typescript", "typescriptreact", "css", "json" },
+    callback = function()
+        vim.opt_local.expandtab = true
+        vim.opt_local.shiftwidth = 2
+        vim.opt_local.tabstop = 2
+        vim.opt_local.softtabstop = 2
+    end,
+})
+
+-- SQL: 4 spaces, like sql-formatter
+vim.api.nvim_create_autocmd("FileType", {
+    group = vim.api.nvim_create_augroup("sql-indent", { clear = true }),
+    pattern = "sql",
+    callback = function()
+        vim.opt_local.expandtab = true
+    end,
+})

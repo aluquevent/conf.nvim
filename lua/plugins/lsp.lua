@@ -1,16 +1,10 @@
 return {
-    -- Main LSP Configuration
     "neovim/nvim-lspconfig",
     event = { "BufReadPre", "BufNewFile" },
     dependencies = {
-        -- Automatically install LSPs and related tools to stdpath for Neovim
-        -- Mason must be loaded before its dependents so we need to set it up here.
-        -- NOTE: `opts = {}` is the same as calling `require('mason').setup({})`
         { "williamboman/mason.nvim", opts = {} },
         "williamboman/mason-lspconfig.nvim",
         "WhoIsSethDaniel/mason-tool-installer.nvim",
-
-        -- Useful status updates for LSP.
         { "j-hui/fidget.nvim", opts = {} },
     },
     config = function()
@@ -31,52 +25,40 @@ return {
                 map("<leader>cr", vim.lsp.buf.rename, "[R]e[n]ame")
                 map("<leader>ca", vim.lsp.buf.code_action, "[C]ode [A]ction", { "n", "x" })
                 map("gD", vim.lsp.buf.declaration, "[G]oto [D]eclaration")
-                ---@param client vim.lsp.Client
-                ---@param method vim.lsp.protocol.Method
-                ---@param bufnr? integer some lsp support methods only in specific files
-                ---@return boolean
-                local function client_supports_method(client, method, bufnr)
-                    if vim.fn.has("nvim-0.11") == 1 then
-                        return client:supports_method(method, bufnr)
-                    else
-                        return client.supports_method(method, { bufnr = bufnr })
-                    end
-                end
+                map("K", vim.lsp.buf.hover, "Hover Documentation")
+                map("<leader>k", vim.lsp.buf.signature_help, "Signature Help")
+
                 local client = vim.lsp.get_client_by_id(event.data.client_id)
-                if
-                    client
-                    and client_supports_method(
-                        client,
-                        vim.lsp.protocol.Methods.textDocument_documentHighlight,
-                        event.buf
-                    )
-                then
-                    local highlight_augroup = vim.api.nvim_create_augroup("kickstart-lsp-highlight", { clear = false })
+                if client and client.name == "clangd" then
+                    map("<leader>ch", "<cmd>ClangdSwitchSourceHeader<CR>", "[C]langd Switch [H]eader/Source")
+                end
+
+                if client and client:supports_method(vim.lsp.protocol.Methods.textDocument_documentHighlight, event.buf) then
+                    local highlight_augroup =
+                        vim.api.nvim_create_augroup("kickstart-lsp-highlight", { clear = false })
                     vim.api.nvim_create_autocmd({ "CursorHold", "CursorHoldI" }, {
                         buffer = event.buf,
                         group = highlight_augroup,
                         callback = vim.lsp.buf.document_highlight,
                     })
-
                     vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
                         buffer = event.buf,
                         group = highlight_augroup,
                         callback = vim.lsp.buf.clear_references,
                     })
-
                     vim.api.nvim_create_autocmd("LspDetach", {
                         group = vim.api.nvim_create_augroup("kickstart-lsp-detach", { clear = true }),
                         callback = function(event2)
                             vim.lsp.buf.clear_references()
-                            vim.api.nvim_clear_autocmds({ group = "kickstart-lsp-highlight", buffer = event2.buf })
+                            vim.api.nvim_clear_autocmds({
+                                group = "kickstart-lsp-highlight",
+                                buffer = event2.buf,
+                            })
                         end,
                     })
                 end
 
-                if
-                    client
-                    and client_supports_method(client, vim.lsp.protocol.Methods.textDocument_inlayHint, event.buf)
-                then
+                if client and client:supports_method(vim.lsp.protocol.Methods.textDocument_inlayHint, event.buf) then
                     map("<leader>th", function()
                         vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled({ bufnr = event.buf }))
                     end, "[T]oggle Inlay [H]ints")
@@ -86,7 +68,7 @@ return {
 
         vim.diagnostic.config({
             severity_sort = true,
-            float = { border = "rounded", source = "if_many" },
+            float = { border = "rounded", source = true },
             underline = { severity = vim.diagnostic.severity.ERROR },
             signs = {
                 text = {
@@ -95,91 +77,78 @@ return {
                     [vim.diagnostic.severity.INFO] = "󰋽 ",
                     [vim.diagnostic.severity.HINT] = "󰌶 ",
                 },
-            },
-            virtual_text = {
-                source = "if_many",
-                spacing = 2,
-            },
-        })
-
-        local original_capabilities = vim.lsp.protocol.make_client_capabilities()
-        local capabilities = require("blink.cmp").get_lsp_capabilities(original_capabilities)
-        local servers = {
-            bashls = {},
-            marksman = {},
-            clangd = {},
-            vimls = {},
-            ts_ls = {},
-            pyright = {},
-            lua_ls = {
-                settings = {
-                    Lua = {
-                        runtime = {
-                            version = "LuaJIT",
-                        },
-                        diagnostics = {
-                            globals = { "vim" },
-                        },
-                        workspace = {
-                            checkThirdParty = false,
-                            library = {
-                                vim.env.VIMRUNTIME,
-                                "${3rd}/luv/library",
-                            },
-                        },
-                        telemetry = {
-                            enable = false,
-                        },
-                    },
+                linehl = {
+                    [vim.diagnostic.severity.ERROR] = "DiagnosticLineError",
+                    [vim.diagnostic.severity.WARN] = "DiagnosticLineWarn",
                 },
             },
-        }
-
-        -- Ensure the servers and tools above are installed
-
-        local ensure_installed = vim.tbl_keys(servers or {})
-        vim.list_extend(ensure_installed, {
-            "stylua", -- Used to format Lua code
-            "prettierd", -- Used to format javascript and typescript code
+            -- Messages go to the bottom box, not next to the code
+            virtual_text = false,
         })
-        -- Filtrar diagnósticos molestos de lua_ls
-        local function filter_diagnostics(diagnostics, ctx)
-            -- Filtrar diagnósticos de "undefined global vim"
-            return vim.tbl_filter(function(diagnostic)
-                -- Si es de lua_ls y habla de vim como undefined global
-                if
-                    diagnostic.source == "Lua Diagnostics."
-                    and (
-                        diagnostic.message:match("Undefined global `vim`")
-                        or diagnostic.message:match("undefined global `vim`")
-                    )
-                then
-                    return false
-                end
-                return true
-            end, diagnostics)
-        end
+        require("config.diagnostic_box").setup()
 
-        -- Aplicar el filtro
-        local original_handler = vim.lsp.handlers["textDocument/publishDiagnostics"]
-        vim.lsp.handlers["textDocument/publishDiagnostics"] = function(_, result, ctx, config)
-            result.diagnostics = filter_diagnostics(result.diagnostics, ctx)
-            return original_handler(_, result, ctx, config)
-        end
-        require("mason-tool-installer").setup({ ensure_installed = ensure_installed })
+        -- Set blink.cmp capabilities for all servers at once
+        vim.lsp.config("*", {
+            capabilities = require("blink.cmp").get_lsp_capabilities(),
+        })
 
+        -- clangd: installed via pacman, not Mason — enable manually
+        vim.lsp.config("clangd", {
+            cmd = {
+                "clangd",
+                "--background-index",
+                "--clang-tidy",
+                "--header-insertion=iwyu",
+                "--completion-style=detailed",
+                "--function-arg-placeholders=1",
+            },
+        })
+        vim.lsp.enable("clangd")
+
+        -- vtsls / eslint: installed with `pnpm add -g`, not Mason (Mason needs npm)
+        vim.lsp.config("vtsls", {
+            settings = {
+                vtsls = {
+                    -- Use the project's TypeScript so the "next" tsconfig plugin loads
+                    autoUseWorkspaceTsdk = true,
+                },
+            },
+        })
+        -- postgres_lsp: also from pnpm. lspconfig only starts it if the project has its config
+        -- file, so use our own config and accept any git repository
+        vim.lsp.config("postgres_lsp", {
+            cmd = {
+                "postgres-language-server",
+                "lsp-proxy",
+                "--config-path=" .. vim.fn.stdpath("config") .. "/postgres-language-server.jsonc",
+            },
+            root_markers = { "postgres-language-server.jsonc", ".git" },
+        })
+        vim.lsp.enable({ "vtsls", "eslint", "postgres_lsp" })
+
+        -- lua_ls: extra config needed for Neovim development
+        vim.lsp.config("lua_ls", {
+            settings = {
+                Lua = {
+                    runtime = { version = "LuaJIT" },
+                    diagnostics = { globals = { "vim" } },
+                    workspace = {
+                        checkThirdParty = false,
+                        library = { vim.env.VIMRUNTIME, "${3rd}/luv/library" },
+                    },
+                    telemetry = { enable = false },
+                },
+            },
+        })
+
+        require("mason-tool-installer").setup({
+            ensure_installed = { "lua_ls", "marksman" },
+        })
+
+        -- automatic_enable lets mason-lspconfig call vim.lsp.enable() for Mason-installed servers
         require("mason-lspconfig").setup({
-            ensure_installed = {}, -- explicitly set to an empty table (Kickstart populates installs via mason-tool-installer)
-            automatic_installation = false,
-            handlers = {
-                function(server_name)
-                    local server = servers[server_name] or {}
-                    -- This handles overriding only values explicitly passed
-                    -- by the server configuration above. Useful when disabling
-                    -- certain features of an LSP (for example, turning off formatting for ts_ls)
-                    server.capabilities = vim.tbl_deep_extend("force", {}, capabilities, server.capabilities or {})
-                    require("lspconfig")[server_name].setup(server)
-                end,
+            automatic_enable = {
+                exclude = { "clangd", "vtsls", "eslint", "postgres_lsp" }, -- managed outside Mason
             },
         })
     end,

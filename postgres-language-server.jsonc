@@ -1,0 +1,4 @@
+{
+    // Syntax checks only: no database connection, so no password here
+    "db": { "disableConnection": true }
+}

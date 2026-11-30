@@ -1,7 +1,9 @@
 return {
     "ahmedkhalf/project.nvim",
     init = function()
-        require("project_nvim").setup({})
+        require("project_nvim").setup({
+            manual_mode = true,
+        })
         -- Absolutely minimal implementation of fzf-lua based project finder
         -- for fzf-lua, due to request from @KrisWilliams1 (Maybe extended to a
         -- full blown port from the original selector in the future)

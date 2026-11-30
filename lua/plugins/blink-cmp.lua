@@ -39,7 +39,7 @@ return {
             --
             -- See :h blink-cmp-config-keymap for defining your own keymap
             keymap = {
-                preset = "default",
+                preset = "super-tab",
                 ["<C-Z>"] = { "accept", "fallback" },
             },
 
@@ -49,9 +49,24 @@ return {
                 nerd_font_variant = "mono",
             },
 
-            -- (Default) Only show the documentation popup when manually triggered
-            completion = { documentation = { auto_show = true } },
-            signature = { enabled = true },
+            completion = {
+                documentation = {
+                    auto_show = true,
+                    auto_show_delay_ms = 200,
+                    window = {
+                        border = "rounded",
+                        max_width = 80,
+                        max_height = 30,
+                    },
+                },
+                menu = {
+                    border = "rounded",
+                },
+            },
+            signature = {
+                enabled = true,
+                window = { border = "rounded" },
+            },
 
             -- Default list of enabled providers defined so that you can extend it
             -- elsewhere in your config, without redefining it, due to `opts_extend`
